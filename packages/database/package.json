@@ -1,0 +1,16 @@
+{
+  "name": "@packages/database",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "devDependencies": {
+    "@types/bun": "latest",
+    "prisma": "6.6.0"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@prisma/client": "6.6.0"
+  }
+}

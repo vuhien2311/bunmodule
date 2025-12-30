@@ -1,0 +1,14 @@
+{
+  "name": "@apps/tracking",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "build": "bun build src/index.ts --outdir dist"
+  },
+  "dependencies": {
+    "@packages/database": "workspace:*",
+    "dotenv": "^17.2.3",
+    "elysia": "^1.0.0"
+  }
+}

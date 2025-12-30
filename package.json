@@ -1,0 +1,33 @@
+{
+  "name": "adflex-migration",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun --filter '*' dev",
+    "dev:all": "bun --watch index.ts",
+    "dev:split": "bun --filter '@apps/*' dev",
+    "dev:admin-ui": "bun --cwd apps/admin-ui dev",
+    "build": "bun --filter '*' build",
+    "dev:tracking": "bun --cwd apps/tracking dev",
+    "dev:user-portal": "bun --cwd apps/user-portal dev",
+    "dev:customer-profile": "bun --cwd apps/customer-profile dev"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "prisma": "6.6.0",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@elysiajs/cors": "^1.4.1",
+    "@prisma/client": "6.6.0",
+    "dotenv": "^17.2.3",
+    "elysia": "^1.0.0",
+    "jose": "^6.1.3",
+    "zod": "^4.2.1"
+  }
+}

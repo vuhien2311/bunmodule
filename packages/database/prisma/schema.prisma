@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model documents {
+  id             String   @id @db.Uuid
+  is_public      Boolean
+  lead_id        String   @db.Uuid
+  milestone_code String?  @db.VarChar(255)
+  name           String   @db.VarChar(255)
+  storage_key    String   @db.VarChar(255)
+  type           String?  @db.VarChar(255)
+  uploaded_at    DateTime @db.Timestamptz(6)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model lead_progress {
+  id             String    @id @db.VarChar(255)
+  completed_at   DateTime? @db.Timestamp(6)
+  created_at     DateTime? @db.Timestamp(6)
+  file_link      String?   @db.VarChar(255)
+  lead_id        String    @db.VarChar(255)
+  milestone_code String    @db.VarChar(255)
+  note           String?
+  proof_doc_id   String?   @db.VarChar(255)
+  started_at     DateTime? @db.Timestamp(6)
+  status         String    @db.VarChar(255)
+  updated_at     DateTime? @db.Timestamp(6)
+
+  @@unique([lead_id, milestone_code], map: "uk7ibwl56yic4pvu5oudfhww7r1")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model leads {
+  id                    String    @id @db.Uuid
+  access_code           String?   @db.VarChar(255)
+  assigned_to_org       String?   @db.VarChar(255)
+  business_address      String?   @db.VarChar(255)
+  business_name_options Json?
+  charter_capital       BigInt?
+  created_at            DateTime? @db.Timestamptz(6)
+  email                 String?   @db.VarChar(255)
+  full_name             String?   @db.VarChar(255)
+  industry_needs        String?
+  is_duplicate          Boolean?
+  mb_ref_id             String?   @db.VarChar(255)
+  phone                 String    @unique(map: "uklgq5tudwni2lrn5xquci9ys0i") @db.VarChar(255)
+  status                String?   @db.VarChar(255)
+  tracking_token        String?   @unique(map: "uk_5gwd73u7518kya0kkm0mqmjl2") @db.Uuid
+  updated_at            DateTime? @db.Timestamptz(6)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model milestone_configs {
+  code              String    @id @db.VarChar(50)
+  created_at        DateTime? @db.Timestamp(6)
+  min_package_level Int?
+  name              String?   @db.VarChar(255)
+  payment_required  Boolean?
+  required_proof    Boolean?
+  sequence_order    Int?
+  sla_hours         Int?
+  type              String?   @db.VarChar(255)
+  updated_at        DateTime? @db.Timestamp(6)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model notification_logs {
+  id              String    @id @db.Uuid
+  channel         String    @db.VarChar(255)
+  content_preview String?
+  created_at      DateTime? @db.Timestamp(6)
+  error_message   String?
+  event_type      String    @db.VarChar(255)
+  lead_id         String?   @db.Uuid
+  recipient       String    @db.VarChar(255)
+  sent_at         DateTime? @db.Timestamp(6)
+  status          String    @db.VarChar(255)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model orders {
+  id                   String    @id @db.VarChar(255)
+  addons               Json?
+  amount               BigInt?
+  contract_status      String?   @db.VarChar(255)
+  created_at           DateTime? @db.Timestamp(6)
+  lead_id              String    @db.VarChar(255)
+  package_code         String?   @db.VarChar(255)
+  paid_at              DateTime? @db.Timestamp(6)
+  payment_confirmed_at DateTime? @db.Timestamptz(6)
+  payment_confirmed_by String?   @db.Uuid
+  payment_status       String    @db.VarChar(255)
+  public_token         String?   @unique(map: "uk_c0q8xy04wdar61un8df6u4nn0") @db.Uuid
+  total_amount         Decimal?  @db.Decimal(18, 2)
+  updated_at           DateTime? @db.Timestamp(6)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model packages {
+  code              String   @id @db.VarChar(255)
+  min_package_level Int?
+  name              String?  @db.VarChar(255)
+  price             Decimal? @db.Decimal(38, 2)
+  type              String?  @db.VarChar(255)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model User {
+  id                  String    @id @db.Uuid
+  createdAt            DateTime? @map("created_at") @db.Timestamptz(6)
+  email                String?   @db.VarChar(255)
+  forceChangePassword  Boolean   @map("force_change_password")
+  initialPasswordHash  String    @map("initial_password_hash") @db.VarChar(255)
+  isActive             Boolean   @map("is_active")
+  org                  String    @db.VarChar(255)
+  passwordHash         String    @map("password_hash") @db.VarChar(255)
+  role                 String    @db.VarChar(255)
+  username             String    @unique(map: "uk_r43af9ap4edm43mmtq01oddj6") @db.VarChar(255)
+
+  @@map("users")
+}
+
