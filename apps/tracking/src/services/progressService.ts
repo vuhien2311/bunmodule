@@ -40,6 +40,56 @@ function isBlank(x: any) {
   return x == null || String(x).trim() === "";
 }
 
+const restrictedAddonTokensForGoi3 = ["CKS", "HDDT", "TAX_3M"];
+
+function normalizeCode(value: any) {
+  return String(value ?? "").trim().toUpperCase();
+}
+
+function getPackageLevelFromCode(
+  packageCode: string | null,
+  minPackageLevel?: number | null
+) {
+  if (minPackageLevel != null) {
+    const parsed = Number(minPackageLevel);
+    return Number.isFinite(parsed) ? parsed : 1;
+  }
+  const normalized = normalizeCode(packageCode);
+  if (normalized === "GOI_3") return 3;
+  if (normalized === "GOI_2") return 2;
+  return 1;
+}
+
+function hasRestrictedAddonForGoi3(addons: string[]) {
+  return addons.some((addon) =>
+    restrictedAddonTokensForGoi3.some((token) => addon.includes(token))
+  );
+}
+
+async function getLeadPackageLevel(leadId: string) {
+  const order = await prisma.orders.findFirst({
+    where: { lead_id: leadId },
+    orderBy: { created_at: "desc" },
+  });
+
+  if (!order?.package_code) return 1;
+
+  const pkg = await prisma.packages.findUnique({
+    where: { code: order.package_code },
+  });
+
+  return getPackageLevelFromCode(order.package_code, pkg?.min_package_level);
+}
+
+async function getCoreConfigsForLevel(level: number) {
+  const configs = await prisma.milestone_configs.findMany();
+  return configs
+    .filter((c) => String(c.type).toUpperCase() === "CORE")
+    .filter((c) => c.sequence_order != null)
+    .filter((c) => (c.min_package_level ?? 1) <= level)
+    .sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0));
+}
+
 
 async function isPaymentConfirmed(leadId: string) {
   const order = await prisma.orders.findFirst({
@@ -102,15 +152,34 @@ export const progressService = {
     // 1) tính total server-side từ packages :contentReference[oaicite:16]{index=16}
     let total = new Prisma.Decimal(0);
 
-    if (!isBlank(packageCode)) {
-      const mainPkg = await prisma.packages.findUnique({
-        where: { code: String(packageCode) },
+    const normalizedPackageCode = !isBlank(packageCode)
+      ? normalizeCode(packageCode)
+      : null;
+    const addonList = (addons ?? [])
+      .map(normalizeCode)
+      .filter((code) => !isBlank(code));
+    const isGoi3 = normalizedPackageCode === "GOI_3";
+
+    let mainPkg: any | null = null;
+    if (normalizedPackageCode) {
+      mainPkg = await prisma.packages.findUnique({
+        where: { code: normalizedPackageCode },
       });
-      if (!mainPkg) throw new Error(`Invalid package code: ${packageCode}`);
+      if (!mainPkg) {
+        throw new Error(`Invalid package code: ${normalizedPackageCode}`);
+      }
+
       total = total.add(toDecimal(mainPkg.price));
     }
 
-    const addonList = addons ?? [];
+    const packageLevel = normalizedPackageCode
+      ? getPackageLevelFromCode(normalizedPackageCode, mainPkg?.min_package_level)
+      : 1;
+
+    if (isGoi3 && hasRestrictedAddonForGoi3(addonList)) {
+      throw new Error("GOI_3 does not allow CKS/HDDT/TAX_3M addons.");
+    }
+
     for (const addonCode of addonList) {
       const addon = await prisma.packages.findUnique({
         where: { code: addonCode },
@@ -133,7 +202,7 @@ export const progressService = {
       create: {
         id: orderId,
         lead_id: leadId,
-        package_code: packageCode,
+        package_code: normalizedPackageCode,
         addons: addonList as any,
         public_token: publicToken,
         payment_status: isPaid ? "PAID" : "PENDING",
@@ -145,7 +214,7 @@ export const progressService = {
         updated_at: nowDate(),
       },
       update: {
-        package_code: packageCode,
+        package_code: normalizedPackageCode,
         addons: addonList as any,
         // Java luôn set publicToken mới mỗi lần confirm :contentReference[oaicite:18]{index=18}
         public_token: crypto.randomUUID(),
@@ -163,7 +232,7 @@ export const progressService = {
         leadId,
         phone: lead.phone ?? null,
         name: lead.full_name ?? null,
-        packageCode: packageCode ?? "NO_PACKAGE",
+        packageCode: normalizedPackageCode ?? "NO_PACKAGE",
         addons: addonList,
       };
       if (isPaid) {
@@ -190,18 +259,14 @@ export const progressService = {
       },
     });
 
-    // 4) tạo core steps theo milestone_configs :contentReference[oaicite:20]{index=20}
-    const hasPackage = !isBlank(packageCode);
-    const level =
-      hasPackage && String(packageCode).toUpperCase() === "GOI_2" ? 2 : 1;
+    // 4) t???o core steps theo milestone_configs :contentReference[oaicite:20]{index=20}
+    const hasPackage = !isBlank(normalizedPackageCode);
+    const level = hasPackage ? packageLevel : 1;
 
-    const allConfigs = await prisma.milestone_configs.findMany();
     const coreSteps = hasPackage
-      ? allConfigs
-          .filter((c) => String(c.type).toUpperCase() === "CORE")
-          .filter((c) => (c.min_package_level ?? 1) <= level)
-          .filter((c) => c.code !== "STEP_CONSULT")
-          .sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0))
+      ? (await getCoreConfigsForLevel(level)).filter(
+          (c) => c.code !== "STEP_CONSULT"
+        )
       : [];
 
     const steps_created: any[] = [];
@@ -231,6 +296,24 @@ export const progressService = {
       });
 
       steps_created.push(created);
+    }
+
+    if (hasPackage) {
+      const allCoreConfigs = await prisma.milestone_configs.findMany({
+        where: { type: "CORE" },
+      });
+      const disallowedCoreCodes = allCoreConfigs
+        .filter((cfg) => (cfg.min_package_level ?? 1) > level)
+        .map((cfg) => cfg.code);
+
+      if (disallowedCoreCodes.length > 0) {
+        await prisma.lead_progress.deleteMany({
+          where: {
+            lead_id: leadId,
+            milestone_code: { in: disallowedCoreCodes },
+          },
+        });
+      }
     }
 
     // 5) tạo addon steps (normalize + candidates) :contentReference[oaicite:21]{index=21}
@@ -414,11 +497,12 @@ export const progressService = {
   async canStartCoreStep(leadId: string, seq: number) {
     if (seq <= 1) return true;
 
-    const prevSeq = seq - 1;
-    const prevCfg = await prisma.milestone_configs.findFirst({
-      where: { type: "CORE", sequence_order: prevSeq },
-    });
-    if (!prevCfg) return false;
+    const level = await getLeadPackageLevel(leadId);
+    const coreConfigs = await getCoreConfigsForLevel(level);
+    const prevCfg = [...coreConfigs]
+      .reverse()
+      .find((cfg) => (cfg.sequence_order ?? 0) < seq);
+    if (!prevCfg) return true;
 
     const prev = await prisma.lead_progress.findFirst({
       where: { lead_id: leadId, milestone_code: prevCfg.code },
@@ -428,11 +512,11 @@ export const progressService = {
   },
 
   async unlockNextCoreStep(leadId: string, seq: number) {
-    const nextSeq = seq + 1;
-
-    const nextCfg = await prisma.milestone_configs.findFirst({
-      where: { type: "CORE", sequence_order: nextSeq },
-    });
+    const level = await getLeadPackageLevel(leadId);
+    const coreConfigs = await getCoreConfigsForLevel(level);
+    const nextCfg = coreConfigs.find(
+      (cfg) => (cfg.sequence_order ?? 0) > seq
+    );
     if (!nextCfg) return;
 
     const nextStep = await prisma.lead_progress.findFirst({

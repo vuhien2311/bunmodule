@@ -13,6 +13,33 @@ async function getConfigOrThrow(code: string) {
   return cfg;
 }
 
+function normalizeCode(value: any) {
+  return String(value ?? "").trim().toUpperCase();
+}
+
+function getPackageLevelFromCode(
+  packageCode: string | null,
+  minPackageLevel?: number | null
+) {
+  if (minPackageLevel != null) {
+    const parsed = Number(minPackageLevel);
+    return Number.isFinite(parsed) ? parsed : 1;
+  }
+  const normalized = normalizeCode(packageCode);
+  if (normalized === "GOI_3") return 3;
+  if (normalized === "GOI_2") return 2;
+  return 1;
+}
+
+async function getCoreConfigsForLevel(level: number) {
+  const configs = await prisma.milestone_configs.findMany();
+  return configs
+    .filter((c) => String(c.type).toUpperCase() === "CORE")
+    .filter((c) => c.sequence_order != null)
+    .filter((c) => (c.min_package_level ?? 1) <= level)
+    .sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0));
+}
+
 /**
  * Map "package level" của lead:
  * - Nếu lead có order -> lấy package_code -> join packages.min_package_level (nếu có)
@@ -31,7 +58,7 @@ async function getLeadPackageLevel(leadId: string): Promise<number> {
   });
 
   // packages.min_package_level có thể null
-  return Number(pkg?.min_package_level ?? 1);
+  return getPackageLevelFromCode(order.package_code, pkg?.min_package_level);
 }
 
 async function isPaymentConfirmed(leadId: string) {
@@ -257,11 +284,12 @@ export async function updateMilestone(params: {
 async function canStartCoreStep(leadId: string, seq: number) {
   if (seq <= 1) return true;
 
-  const prevSeq = seq - 1;
-  const prevCfg = await prisma.milestone_configs.findFirst({
-    where: { type: "CORE", sequence_order: prevSeq },
-  });
-  if (!prevCfg) return false;
+  const level = await getLeadPackageLevel(leadId);
+  const coreConfigs = await getCoreConfigsForLevel(level);
+  const prevCfg = [...coreConfigs]
+    .reverse()
+    .find((cfg) => (cfg.sequence_order ?? 0) < seq);
+  if (!prevCfg) return true;
 
   const prev = await prisma.lead_progress.findFirst({
     where: { lead_id: leadId, milestone_code: prevCfg.code },
@@ -271,10 +299,9 @@ async function canStartCoreStep(leadId: string, seq: number) {
 }
 
 async function unlockNextCoreStep(leadId: string, seq: number) {
-  const nextSeq = seq + 1;
-  const nextCfg = await prisma.milestone_configs.findFirst({
-    where: { type: "CORE", sequence_order: nextSeq },
-  });
+  const level = await getLeadPackageLevel(leadId);
+  const coreConfigs = await getCoreConfigsForLevel(level);
+  const nextCfg = coreConfigs.find((cfg) => (cfg.sequence_order ?? 0) > seq);
   if (!nextCfg) return;
 
   const nextStep = await prisma.lead_progress.findFirst({

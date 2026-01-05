@@ -91,12 +91,14 @@ model orders {
   contract_status      String?   @db.VarChar(255)
   created_at           DateTime? @db.Timestamp(6)
   lead_id              String    @db.VarChar(255)
+  original_completed_at DateTime? @db.Timestamp(6)
   package_code         String?   @db.VarChar(255)
   paid_at              DateTime? @db.Timestamp(6)
   payment_confirmed_at DateTime? @db.Timestamptz(6)
   payment_confirmed_by String?   @db.Uuid
   payment_status       String    @db.VarChar(255)
   public_token         String?   @unique(map: "uk_c0q8xy04wdar61un8df6u4nn0") @db.Uuid
+  renewal_status       String?   @db.VarChar(255)
   total_amount         Decimal?  @db.Decimal(18, 2)
   updated_at           DateTime? @db.Timestamp(6)
 }
@@ -104,10 +106,34 @@ model orders {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model packages {
   code              String   @id @db.VarChar(255)
+  items             package_items[]
   min_package_level Int?
   name              String?  @db.VarChar(255)
   price             Decimal? @db.Decimal(38, 2)
   type              String?  @db.VarChar(255)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model partners {
+  code          String         @id @db.VarChar(50)
+  name          String?        @db.VarChar(255)
+  contact_email String?        @db.VarChar(255)
+  items         package_items[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model package_items {
+  id                    String   @id @db.Uuid
+  package_code          String   @db.VarChar(255)
+  item_name             String   @db.VarChar(255)
+  revenue_share_partner String   @db.VarChar(50)
+  amount                Decimal? @db.Decimal(18, 2)
+
+  package packages @relation(fields: [package_code], references: [code])
+  partner partners @relation(fields: [revenue_share_partner], references: [code])
+
+  @@index([package_code])
+  @@index([revenue_share_partner])
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -125,4 +151,3 @@ model User {
 
   @@map("users")
 }
-

@@ -96,18 +96,36 @@ const TrackingDetail = () => {
   const paymentPaid = lead?.paymentStatus === 'PAID';
   const packageLocked = paymentPaid && !!lead?.packageCode;
   const paymentBlocked = !!selectedStep?.paymentRequired && lead?.paymentStatus !== 'PAID';
+  const selectedPackageCode = Form.useWatch('packageCode', packageForm);
 
-const addonOptions = [
+  const addonOptions = [
     { label: 'Zalo OA', value: 'ZALO_OA', level: 1 },
     { label: 'Website', value: 'WEBSITE', level: 2 },
     { label: 'Dịch vụ kế toán thuế 3 tháng', value: 'ADDON_TAX_3M', level: 1 },
     { label: 'Google Business', value: 'ADDON_GOOGLE_BUSINESS', level: 1 },
     { label: 'Zalo MiniApp', value: 'ADDON_ZALO_MINIAPP', level: 2 },
+    { label: 'Renewable CKS', value: 'ADDON_CKS_RENEW', level: 1 },
+    { label: 'Renewable HDDT', value: 'ADDON_HDDT_RENEW', level: 1 },
   ];
+
+  const restrictedAddonTokensForGoi3 = ['CKS', 'HDDT', 'TAX_3M'];
+
+  const isRestrictedAddonForGoi3 = (value) => {
+    const normalized = (value || '').toString().toUpperCase();
+    return restrictedAddonTokensForGoi3.some((token) => normalized.includes(token));
+  };
+
+  const resolvedPackageCode =
+    (packageLocked ? lead?.packageCode : selectedPackageCode) || lead?.packageCode || null;
+  const isGoi3Selected = (resolvedPackageCode || '').toUpperCase() === 'GOI_3';
+  const visibleAddonOptions = isGoi3Selected
+    ? addonOptions.filter((addon) => !isRestrictedAddonForGoi3(addon.value))
+    : addonOptions;
 
   const packageLevels = {
     GOI_1: 1,
     GOI_2: 2,
+    GOI_3: 3,
   };
 
   const loadData = async () => {
@@ -351,6 +369,11 @@ const addonOptions = [
         return;
       }
       const packageCode = packageLocked ? lead.packageCode : values.packageCode || lead?.packageCode || null;
+      const normalizedPackageCode = packageCode ? packageCode.toString().toUpperCase() : null;
+      if (normalizedPackageCode === 'GOI_3' && addons.some(isRestrictedAddonForGoi3)) {
+        message.warning('GOI_3 does not allow CKS/HDDT/TAX_3M add-ons.');
+        return;
+      }
 
       const payload = {
         package_code: packageCode,
@@ -1160,13 +1183,14 @@ const addonOptions = [
             options={[
               { label: 'GÓI 1', value: 'GOI_1' },
               { label: 'GÓI 2', value: 'GOI_2' },
+              { label: 'GOI 3', value: 'GOI_3' },
             ]}
           />
           </Form.Item>
           <Form.Item label="Add-ons" name="addons">
             <Checkbox.Group style={{ width: '100%' }}>
               <Row gutter={[8, 8]}>
-                {addonOptions.map((addon) => (
+                {visibleAddonOptions.map((addon) => (
                   <Col span={12} key={addon.value}>
                     <Checkbox value={addon.value}>{addon.label}</Checkbox>
                   </Col>
