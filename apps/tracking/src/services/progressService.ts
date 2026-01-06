@@ -68,7 +68,7 @@ function hasRestrictedAddonForGoi3(addons: string[]) {
 
 async function getLeadPackageLevel(leadId: string) {
   const order = await prisma.orders.findFirst({
-    where: { lead_id: leadId },
+    where: { lead_id: leadId, package_code: { not: null } },
     orderBy: { created_at: "desc" },
   });
 
@@ -90,10 +90,57 @@ async function getCoreConfigsForLevel(level: number) {
     .sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0));
 }
 
+async function setOriginalCompletedAtIfNeeded(leadId: string) {
+  const order = await prisma.orders.findFirst({
+    where: { lead_id: leadId, package_code: { not: null } },
+    orderBy: { created_at: "desc" },
+  });
+
+  if (!order || order.original_completed_at) return;
+
+  const level = await getLeadPackageLevel(leadId);
+  const coreConfigs = await getCoreConfigsForLevel(level);
+  const coreCodes = coreConfigs
+    .map((cfg) => cfg.code)
+    .filter((code) => code && code !== "STEP_CONSULT");
+
+  if (coreCodes.length === 0) return;
+
+  const progresses = await prisma.lead_progress.findMany({
+    where: { lead_id: leadId, milestone_code: { in: coreCodes } },
+    select: { milestone_code: true, status: true, completed_at: true },
+  });
+
+  const progressMap = new Map(
+    progresses.map((p) => [p.milestone_code, p])
+  );
+
+  let latestCompleted: Date | null = null;
+  for (const code of coreCodes) {
+    const item = progressMap.get(code);
+    if (!item || String(item.status) !== "COMPLETED") return;
+    if (item.completed_at instanceof Date) {
+      if (!latestCompleted || item.completed_at > latestCompleted) {
+        latestCompleted = item.completed_at;
+      }
+    }
+  }
+
+  const completedAt = latestCompleted ?? nowDate();
+  await prisma.orders.update({
+    where: { id: order.id },
+    data: {
+      original_completed_at: completedAt,
+      renewal_status: order.renewal_status ?? "NONE",
+      updated_at: nowDate(),
+    },
+  });
+}
+
 
 async function isPaymentConfirmed(leadId: string) {
   const order = await prisma.orders.findFirst({
-    where: { lead_id: leadId },
+    where: { lead_id: leadId, package_code: { not: null } },
     orderBy: { created_at: "desc" },
   });
 
@@ -190,9 +237,11 @@ export const progressService = {
 
     // 2) tạo hoặc update order (lấy newest theo created_at) :contentReference[oaicite:17]{index=17}
     const existingOrder = await prisma.orders.findFirst({
-      where: { lead_id: leadId },
+      where: { lead_id: leadId, package_code: { not: null } },
       orderBy: { created_at: "desc" },
     });
+
+    const renewalStatus = existingOrder?.renewal_status ?? "NONE";
 
     const orderId = existingOrder?.id ?? crypto.randomUUID();
     const publicToken = existingOrder?.public_token ?? crypto.randomUUID();
@@ -208,6 +257,7 @@ export const progressService = {
         payment_status: isPaid ? "PAID" : "PENDING",
         paid_at: isPaid ? nowDate() : null,
         contract_status: "PENDING",
+        renewal_status: renewalStatus,
         total_amount: total,
         amount: BigInt(total.toFixed(0)),
         created_at: nowDate(),
@@ -221,6 +271,7 @@ export const progressService = {
         payment_status: isPaid ? "PAID" : "PENDING",
         paid_at: isPaid ? nowDate() : null,
         contract_status: "PENDING",
+        renewal_status: renewalStatus,
         total_amount: total,
         amount: BigInt(total.toFixed(0)),
         updated_at: nowDate(),
@@ -475,6 +526,7 @@ export const progressService = {
 
       if (cfgType === "CORE") {
         await this.unlockNextCoreStep(leadId, cfg.sequence_order ?? 0);
+        await setOriginalCompletedAtIfNeeded(leadId);
       }
 
       return updated;

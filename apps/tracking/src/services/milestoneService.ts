@@ -47,7 +47,7 @@ async function getCoreConfigsForLevel(level: number) {
  */
 async function getLeadPackageLevel(leadId: string): Promise<number> {
   const order = await prisma.orders.findFirst({
-    where: { lead_id: leadId },
+    where: { lead_id: leadId, package_code: { not: null } },
     orderBy: { created_at: "desc" },
   });
 
@@ -63,7 +63,7 @@ async function getLeadPackageLevel(leadId: string): Promise<number> {
 
 async function isPaymentConfirmed(leadId: string) {
   const order = await prisma.orders.findFirst({
-    where: { lead_id: leadId },
+    where: { lead_id: leadId, package_code: { not: null } },
     orderBy: { created_at: "desc" },
   });
 

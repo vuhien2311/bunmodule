@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@packages/database";
+import { Prisma } from "@prisma/client";
 import { notifyPaymentConfirmed } from "./notificationService";
 
 type PaymentStatus = "PENDING" | "PAID";
@@ -12,6 +13,16 @@ const PUBLIC_BASE_URL =
 
 function nowIso() {
   return new Date().toISOString();
+}
+
+function toDecimal(value: any): Prisma.Decimal {
+  if (value == null) return new Prisma.Decimal(0);
+  if (value instanceof Prisma.Decimal) return value;
+  return new Prisma.Decimal(String(value));
+}
+
+function normalizeCode(value: any) {
+  return String(value ?? "").trim().toUpperCase();
 }
 
 async function ensureDir(dir: string) {
@@ -184,6 +195,44 @@ export const orderService = {
   async getPublicPaymentInfoByOrderId(orderId: string) {
     const order = await this.getById(orderId);
     return this.generatePublicPaymentInfo(order);
+  },
+
+  async createRenewalOrder(leadId: string, addons: string[]) {
+    const addonCodes = (addons ?? [])
+      .map(normalizeCode)
+      .filter((code) => code);
+    if (addonCodes.length === 0) {
+      throw new Error("Missing renewal addons");
+    }
+
+    let total = new Prisma.Decimal(0);
+    for (const code of addonCodes) {
+      const pkg = await prisma.packages.findUnique({ where: { code } });
+      if (!pkg) throw new Error(`Invalid package code: ${code}`);
+      total = total.add(toDecimal(pkg.price));
+    }
+
+    const orderId = crypto.randomUUID();
+    const publicToken = crypto.randomUUID();
+
+    const order = await prisma.orders.create({
+      data: {
+        id: orderId,
+        lead_id: leadId,
+        package_code: null,
+        addons: addonCodes as any,
+        public_token: publicToken,
+        payment_status: "PENDING",
+        contract_status: "PENDING",
+        total_amount: total,
+        amount: BigInt(total.toFixed(0)),
+        renewal_status: "NONE",
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    });
+
+    return order;
   },
 
   async uploadContractScan(orderId: string, file: File, uploadedBy: string) {

@@ -14,6 +14,7 @@ import { ordersRoutes } from "./routes/orders";
 import { milestoneRoutes } from "./routes/milestone";
 import { documentRoutes } from "./routes/documents";
 import { startSlaMonitor } from "./services/slaMonitor";
+import { startRenewalMonitor } from "./services/renewalMonitor";
 
 type TrackingAppOptions = {
   enableCors?: boolean;
@@ -23,6 +24,7 @@ type TrackingAppOptions = {
 export async function createTrackingApp(options: TrackingAppOptions = {}) {
   await seedMilestoneConfigs();
   startSlaMonitor();
+  startRenewalMonitor();
 
   let app = new Elysia();
   if (options.enableCors !== false) {
