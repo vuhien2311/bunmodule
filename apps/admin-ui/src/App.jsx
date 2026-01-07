@@ -10,6 +10,7 @@ import AdminUsersPage from './pages/AdminUsersPage';
 import AdminNotificationsPage from './pages/AdminNotificationsPage';
 import { useCurrentUser } from './hooks/useCurrentUser';
 import CustomerPortalPage from './pages/CustomerPortalPage';
+import RevenuePage from './pages/RevenuePage';
 
 function ProtectedRoutes() {
   const { isLoggedIn, requirePasswordChange } = useAuth();
@@ -37,6 +38,7 @@ function ProtectedRoutes() {
         <Route path="tracking/:id" element={<TrackingDetail />} />
         <Route path="admin/users" element={<AdminUsersPage />} />
         <Route path="admin/notifications" element={<AdminNotificationsPage />} />
+        <Route path="admin/revenue" element={<RevenuePage />} />
         <Route path="*" element={<Navigate to={defaultPath} replace />} />
       </Route>
       <Route path="*" element={<Navigate to={defaultPath} replace />} />

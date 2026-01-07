@@ -7,6 +7,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum AllocationType {
+  FIXED
+  PERCENT
+}
+
 model documents {
   id             String   @id @db.Uuid
   is_public      Boolean
@@ -38,7 +43,6 @@ model lead_progress {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model leads {
   id                    String    @id @db.Uuid
-  access_code           String?   @db.VarChar(255)
   assigned_to_org       String?   @db.VarChar(255)
   business_address      String?   @db.VarChar(255)
   business_name_options Json?
@@ -51,8 +55,9 @@ model leads {
   mb_ref_id             String?   @db.VarChar(255)
   phone                 String    @unique(map: "uklgq5tudwni2lrn5xquci9ys0i") @db.VarChar(255)
   status                String?   @db.VarChar(255)
-  tracking_token        String?   @unique(map: "uk_5gwd73u7518kya0kkm0mqmjl2") @db.Uuid
   updated_at            DateTime? @db.Timestamptz(6)
+  access_code           String?   @db.VarChar(255)
+  tracking_token        String?   @unique(map: "uk_5gwd73u7518kya0kkm0mqmjl2") @db.Uuid
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -84,70 +89,98 @@ model notification_logs {
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reconciliation_periods {
+  id             String               @id @default(uuid()) @db.Uuid
+  code           String               @unique @db.VarChar(50)
+  name           String               @db.VarChar(255)
+  start_date     DateTime             @db.Date
+  end_date       DateTime             @db.Date
+  status         String               @db.VarChar(50)
+  created_at     DateTime?            @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime?            @updatedAt @db.Timestamptz(6)
+  transaction_ledger transaction_ledger[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model transaction_ledger {
+  id                String   @id @default(uuid()) @db.Uuid
+  order_id          String   @db.VarChar(255)
+  period_id        String?                @db.Uuid
+  period           reconciliation_periods? @relation(fields: [period_id], references: [id])
+  partner_code      String   @db.VarChar(50)
+  item_description  String   @db.VarChar(255)
+  gross_revenue     Decimal  @db.Decimal(18, 2)
+  adflex_commission Decimal  @default(0) @db.Decimal(18, 2)
+  net_payable       Decimal  @db.Decimal(18, 2)
+  created_at        DateTime @default(now()) @db.Timestamptz(6)
+  order             orders   @relation(fields: [order_id], references: [id])
+  partner           partners @relation(fields: [partner_code], references: [code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model orders {
-  id                   String    @id @db.VarChar(255)
+  id                   String               @id @db.VarChar(255)
+  amount               BigInt
+  created_at           DateTime?            @db.Timestamp(6)
+  lead_id              String               @db.VarChar(255)
+  package_code         String?              @db.VarChar(255)
+  paid_at              DateTime?            @db.Timestamp(6)
+  payment_status       String               @db.VarChar(255)
+  updated_at           DateTime?            @db.Timestamp(6)
   addons               Json?
-  amount               BigInt?
-  contract_status      String?   @db.VarChar(255)
-  created_at           DateTime? @db.Timestamp(6)
-  lead_id              String    @db.VarChar(255)
-  original_completed_at DateTime? @db.Timestamp(6)
-  package_code         String?   @db.VarChar(255)
-  paid_at              DateTime? @db.Timestamp(6)
-  payment_confirmed_at DateTime? @db.Timestamptz(6)
-  payment_confirmed_by String?   @db.Uuid
-  payment_status       String    @db.VarChar(255)
-  public_token         String?   @unique(map: "uk_c0q8xy04wdar61un8df6u4nn0") @db.Uuid
-  renewal_status       String?   @db.VarChar(255)
-  total_amount         Decimal?  @db.Decimal(18, 2)
-  updated_at           DateTime? @db.Timestamp(6)
+  contract_status      String?              @db.VarChar(255)
+  payment_confirmed_at DateTime?            @db.Timestamptz(6)
+  payment_confirmed_by String?              @db.Uuid
+  public_token         String?              @unique(map: "uk_c0q8xy04wdar61un8df6u4nn0") @db.Uuid
+  total_amount         Decimal?             @db.Decimal(18, 2)
+  renewal_status       String?              @db.VarChar(255)
+  transaction_ledger   transaction_ledger[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model packages {
-  code              String   @id @db.VarChar(255)
-  items             package_items[]
+  code              String          @id @db.VarChar(255)
   min_package_level Int?
-  name              String?  @db.VarChar(255)
-  price             Decimal? @db.Decimal(38, 2)
-  type              String?  @db.VarChar(255)
-}
-
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model partners {
-  code          String         @id @db.VarChar(50)
-  name          String?        @db.VarChar(255)
-  contact_email String?        @db.VarChar(255)
-  items         package_items[]
+  name              String?         @db.VarChar(255)
+  price             Decimal?        @db.Decimal(38, 2)
+  type              String?         @db.VarChar(255)
+  package_items     package_items[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model package_items {
-  id                    String   @id @db.Uuid
-  package_code          String   @db.VarChar(255)
-  item_name             String   @db.VarChar(255)
-  revenue_share_partner String   @db.VarChar(50)
-  amount                Decimal? @db.Decimal(18, 2)
+  id               String   @id @default(uuid()) @db.Uuid
+  package_code     String   @db.VarChar(255)
+  item_name        String   @db.VarChar(255)
+  beneficiary      String   @db.VarChar(50)
+  allocation_type  AllocationType
+  allocation_value Decimal  @db.Decimal(18, 6)
+  partner          partners @relation(fields: [beneficiary], references: [code])
+  package          packages @relation(fields: [package_code], references: [code])
+}
 
-  package packages @relation(fields: [package_code], references: [code])
-  partner partners @relation(fields: [revenue_share_partner], references: [code])
-
-  @@index([package_code])
-  @@index([revenue_share_partner])
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model partners {
+  code               String               @id @db.VarChar(50)
+  name               String               @db.VarChar(255)
+  tax_code           String?              @db.VarChar(50)
+  contact_email      String?              @db.VarChar(255)
+  package_items      package_items[]
+  transaction_ledger transaction_ledger[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model User {
   id                  String    @id @db.Uuid
-  createdAt            DateTime? @map("created_at") @db.Timestamptz(6)
-  email                String?   @db.VarChar(255)
-  forceChangePassword  Boolean   @map("force_change_password")
-  initialPasswordHash  String    @map("initial_password_hash") @db.VarChar(255)
-  isActive             Boolean   @map("is_active")
-  org                  String    @db.VarChar(255)
-  passwordHash         String    @map("password_hash") @db.VarChar(255)
-  role                 String    @db.VarChar(255)
-  username             String    @unique(map: "uk_r43af9ap4edm43mmtq01oddj6") @db.VarChar(255)
+  createdAt           DateTime? @map("created_at") @db.Timestamptz(6)
+  email               String?   @db.VarChar(255)
+  forceChangePassword Boolean   @map("force_change_password")
+  initialPasswordHash String    @map("initial_password_hash") @db.VarChar(255)
+  isActive            Boolean   @map("is_active")
+  org                 String    @db.VarChar(255)
+  passwordHash        String    @map("password_hash") @db.VarChar(255)
+  role                String    @db.VarChar(255)
+  username            String    @unique(map: "uk_r43af9ap4edm43mmtq01oddj6") @db.VarChar(255)
 
   @@map("users")
 }

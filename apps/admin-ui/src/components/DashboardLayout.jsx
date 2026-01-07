@@ -1,6 +1,6 @@
 import React from 'react';
 import { Layout, Menu, Button } from 'antd';
-import { LogoutOutlined, UnorderedListOutlined, UserOutlined, BellOutlined } from '@ant-design/icons';
+import { LogoutOutlined, UnorderedListOutlined, UserOutlined, BellOutlined, DollarOutlined } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCurrentUser } from '../hooks/useCurrentUser';
@@ -35,6 +35,12 @@ const DashboardLayout = () => {
         icon: <BellOutlined />,
         label: 'Quản lý notification',
         onClick: () => navigate('/admin/notifications'),
+      },
+      {
+        key: 'revenue',
+        icon: <DollarOutlined />,
+        label: 'Quản lý tài chính',
+        onClick: () => navigate('/admin/revenue'),
       }
     );
   }
@@ -43,7 +49,9 @@ const DashboardLayout = () => {
     ? 'users'
     : location.pathname.startsWith('/admin/notifications')
       ? 'notifications'
-      : 'leads';
+      : location.pathname.startsWith('/admin/revenue')
+        ? 'revenue'
+        : 'leads';
 
   return (
     <Layout style={{ minHeight: '100vh' }}>

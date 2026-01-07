@@ -61,7 +61,7 @@ const Login = () => {
 
   return (
     <div style={containerStyle}>
-      <Card style={cardStyle} bordered={false} bodyStyle={{ padding: 28 }}>
+      <Card style={cardStyle} variant="borderless" styles={{ body: { padding: 28 } }}>
         <div style={accentStyle} />
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <Typography.Title level={3} style={titleStyle}>

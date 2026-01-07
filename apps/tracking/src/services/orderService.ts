@@ -3,6 +3,7 @@ import path from "node:path";
 import { prisma } from "@packages/database";
 import { Prisma } from "@prisma/client";
 import { notifyPaymentConfirmed } from "./notificationService";
+import { revenueSplittingService } from "./revenueSplittingService";
 
 type PaymentStatus = "PENDING" | "PAID";
 type ContractStatus = "PENDING" | "SIGNED_HARD_COPY";
@@ -132,6 +133,21 @@ export const orderService = {
       console.warn("Failed to send payment confirmed notification", err);
     }
 
+    // FR 7.1: Revenue Splitting Engine - Auto-split when payment_status = PAID
+    try {
+      const alreadySplit = await revenueSplittingService.isRevenueSplit(orderId);
+      if (!alreadySplit) {
+        const splitResult = await revenueSplittingService.splitOrderRevenue(orderId);
+        if (splitResult.success) {
+          console.log(`✅ Revenue split complete for order ${orderId}: ${splitResult.transactionIds.length} transactions created`);
+        } else {
+          console.error(`⚠️ Revenue split failed for order ${orderId}:`, splitResult.error);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to split revenue:", err);
+    }
+
     await unlockStepDkdnIfWaitingPayment(updated.lead_id);
     await this.checkIfBothConfirmedAndTrigger(updated);
 
@@ -171,8 +187,8 @@ export const orderService = {
       order.total_amount != null
         ? Number(order.total_amount)
         : order.amount != null
-        ? Number(order.amount)
-        : 0;
+          ? Number(order.amount)
+          : 0;
 
     const addInfo = `Thanh toan HD ${order.lead_id}`;
     const qrCodeUrl = buildVietQrUrl({
@@ -217,20 +233,20 @@ export const orderService = {
 
     const order = await prisma.orders.create({
       data: {
-        id: orderId,
-        lead_id: leadId,
-        package_code: null,
-        addons: addonCodes as any,
-        public_token: publicToken,
-        payment_status: "PENDING",
-        contract_status: "PENDING",
-        total_amount: total,
-        amount: BigInt(total.toFixed(0)),
-        renewal_status: "NONE",
-        created_at: new Date(),
-        updated_at: new Date(),
-      },
-    });
+          id: orderId,
+          lead_id: leadId,
+          package_code: null,
+          addons: addonCodes as any,
+          public_token: publicToken,
+          payment_status: "PENDING",
+          contract_status: "PENDING",
+          total_amount: total,
+          amount: BigInt(total.toFixed(0)),
+          renewal_status: "NONE",
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      });
 
     return order;
   },

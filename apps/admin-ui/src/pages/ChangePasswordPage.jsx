@@ -22,7 +22,7 @@ const ChangePasswordPage = () => {
       });
 
       message.success('Password changed successfully!');
-      
+
       // Force full logout + redirect (giống TSX để clean state)
       localStorage.removeItem('token');
       window.location.href = '/login';  // Full reload
@@ -71,7 +71,7 @@ const ChangePasswordPage = () => {
 
   return (
     <div style={containerStyle}>
-      <Card style={cardStyle} bordered={false} bodyStyle={{ padding: 28 }}>
+      <Card style={cardStyle} variant="borderless" styles={{ body: { padding: 28 } }}>
         <div style={accentStyle} />
         <div style={{ textAlign: 'center', marginBottom: 20 }}>
           <Typography.Title level={3} style={titleStyle}>
@@ -84,7 +84,7 @@ const ChangePasswordPage = () => {
 
         {isFirstLogin && (
           <Alert
-            message="Đây là lần đăng nhập đầu tiên. Vui lòng tạo mật khẩu mới."
+            title="Đây là lần đăng nhập đầu tiên. Vui lòng tạo mật khẩu mới."
             type="warning"
             showIcon
             style={{ marginBottom: 16 }}

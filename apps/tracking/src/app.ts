@@ -3,6 +3,9 @@ import { cors } from "@elysiajs/cors";
 
 import { requireAuth } from "./middleware/auth";
 import { seedMilestoneConfigs } from "./seeders/milestoneConfigSeeder";
+import { seedRevenueSplitting } from "./seeders/revenueSplittingSeeder";
+import { seedMockData } from "./seeders/mockDataSeeder";
+import { prisma } from "@packages/database";
 import { leadsRoutes } from "./routes/leads";
 import { adminDocumentRoutes } from "./routes/adminDocuments";
 import { adminProofRoutes } from "./routes/adminProofs";
@@ -13,6 +16,9 @@ import { progressRoutes } from "./routes/progress";
 import { ordersRoutes } from "./routes/orders";
 import { milestoneRoutes } from "./routes/milestone";
 import { documentRoutes } from "./routes/documents";
+import { reportsRoutes } from "./routes/reports";
+import { packageItemsRoutes } from "./routes/packageItems";
+import { partnersRoutes } from "./routes/partners";
 import { startSlaMonitor } from "./services/slaMonitor";
 import { startRenewalMonitor } from "./services/renewalMonitor";
 
@@ -23,6 +29,14 @@ type TrackingAppOptions = {
 
 export async function createTrackingApp(options: TrackingAppOptions = {}) {
   await seedMilestoneConfigs();
+  await seedRevenueSplitting();  // AC Scenarios: Partners + Package Items
+
+  // Auto-seed mock data if DB is empty (for testing convenience)
+  const orderCount = await prisma.orders.count();
+  if (orderCount === 0) {
+    await seedMockData();
+  }
+
   startSlaMonitor();
   startRenewalMonitor();
 
@@ -65,6 +79,9 @@ export async function createTrackingApp(options: TrackingAppOptions = {}) {
     .use(ordersRoutes)
     .use(milestoneRoutes)
     .use(documentRoutes)
+    .use(reportsRoutes)
+    .use(packageItemsRoutes)
+    .use(partnersRoutes)
     .onError(({ code, error, set }) => {
       if (code === "VALIDATION") {
         set.status = 400;

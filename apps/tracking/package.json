@@ -9,6 +9,7 @@
   "dependencies": {
     "@packages/database": "workspace:*",
     "dotenv": "^17.2.3",
-    "elysia": "^1.0.0"
+    "elysia": "^1.0.0",
+    "exceljs": "^4.4.0"
   }
 }

@@ -10,6 +10,9 @@ function requireRole(role: string, allowed: string[]) {
 export const leadsRoutes = new Elysia({ prefix: "/api/leads" })
   .get("/", async ({ query, headers, set }) => {
     try {
+      // Debug: log whether Authorization header is present (do not log token value)
+      console.debug('[leads.get] authorization header present:', !!headers['authorization']);
+
       const auth = await requireAuth(headers);
       if (!auth.ok) {
         set.status = 401;
@@ -20,8 +23,10 @@ export const leadsRoutes = new Elysia({ prefix: "/api/leads" })
       const q = query.q ? String(query.q) : null;
       return await leadService.listLeads(q);
     } catch (e: any) {
+      // Debug: log full error to console for triage
+      console.error('[leads.get /api/leads] error', e);
       const msg = e?.message ?? "Internal Server Error";
-      set.status = msg === "Forbidden" ? 403 : 400;
+      set.status = msg === "Forbidden" ? 403 : 500;
       return { error: msg };
     }
   })
@@ -38,7 +43,7 @@ export const leadsRoutes = new Elysia({ prefix: "/api/leads" })
       return await leadService.getLeadDetail(leadId);
     } catch (e: any) {
       const msg = e?.message ?? "Internal Server Error";
-      set.status = msg === "Forbidden" ? 403 : 400;
+      set.status = msg === "Forbidden" ? 403 : 500;
       return { error: msg };
     }
   });
